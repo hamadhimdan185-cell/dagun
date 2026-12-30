@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dagun</title>
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--c:#7b2ff7}
+*{box-sizing:border-box;margin:0}
+body{font:500 16px/1.7 Tajawal,sans-serif;background:#241047;color:#fff;touch-action:manipulation}
+main{max-width:420px;margin:auto;padding:8px}
+h1,h2{font-family:Lalezar,Tajawal,sans-serif;font-weight:400}
+#hud{display:flex;justify-content:space-between;font-weight:800}
+#q{background:#fff;color:#241047;border:4px solid var(--c);border-radius:14px;text-align:center;padding:4px;min-height:80px;font-weight:800}
+#ex{direction:ltr;unicode-bidi:isolate;font-size:22px}
+#box{position:relative;margin-top:6px}
+#msg{position:absolute;bottom:22%;width:100%;text-align:center;font:30px Lalezar,Tajawal;text-shadow:0 2px 6px #000;pointer-events:none}
+canvas{aspect-ratio:4/5;width:100%;display:block;border-radius:14px;touch-action:none}
+#ov{position:absolute;inset:0;background:var(--c);border-radius:14px;padding:16px;overflow:auto;text-align:center;text-shadow:0 1px 3px #0008}
+#ov h2{font-size:30px}
+#ov p{background:#0004;border-radius:10px;padding:10px;margin:8px 0}
+button{font:800 16px Tajawal,sans-serif;border:0;border-radius:12px;padding:10px 14px;margin:4px;background:#ffd60a;color:#241047;cursor:pointer}
+button:disabled{opacity:.4}
+button:focus-visible{outline:3px solid #fff}
+#bar{display:flex;justify-content:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div id="hud"><span id="h1"></span><span id="h2"></span></div>
+<div id="q"><div id="qt"></div><div id="ex"></div></div>
+<div id="box"><canvas id="cv"></canvas><div id="msg"></div><div id="ov"></div></div>
+<div id="bar"><button id="rt" aria-label="يمين">▶</button><button id="fz"></button><button id="hn"></button><button id="lt" aria-label="يسار">◀</button></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),pick=a=>a[R(0,a.length-1)];
+const G=(a,b)=>b?G(b,a%b):Math.abs(a);
+const F=(n,d)=>{let g=G(n,d)||1;if(d<0)g=-g;n/=g;d/=g;return d==1?''+n:n+'/'+d};
+const S=n=>String(n).replace(/./g,c=>'⁰¹²³⁴⁵⁶⁷⁸⁹⁻'['0123456789-'.indexOf(c)]);
+const N=n=>n<0?`(${n})`:n;
+const P=n=>n<0?`− ${-n}`:`+ ${n}`;
+const T=[[3,4,5],[6,8,10],[5,12,13],[8,15,17],[9,12,15]];
+// كل مولّد يعيد: [السؤال، العبارة، الصحيح، خطأ، خطأ، خطأ]
+const ROOMS=[
+['العمليات على الكسور','#d6246e','للجمع والطرح نوحّد المقامات. للضرب: بسط×بسط ومقام×مقام. القسمة هي الضرب في المقلوب.',[
+()=>{let a=R(1,9),b=R(1,9),d=R(2,9);return['احسب',`${a}/${d} + ${b}/${d}`,F(a+b,d),F(a+b,2*d),F(a*b,d),F(a+b+1,d)]},
+()=>{let a=R(2,7),b=R(2,7),c=R(2,7),d=R(2,7);return['احسب',`${a}/${b} ÷ ${c}/${d}`,F(a*d,b*c),F(a*c,b*d),F(b*c,a*d),F(a+d,b+c)]}]],
+['الأعداد النسبية','#e8590c','إشارتان متماثلتان: الناتج موجب. إشارتان مختلفتان: الناتج سالب.',[
+()=>{let a=-R(2,9),b=pick([-1,1])*R(2,9);return['احسب',`(${a}) × ${N(b)}`,a*b,-a*b,a+b,a*b+a]},
+()=>{let b=-R(2,9),q=pick([-1,1])*R(2,9);return['احسب',`${N(b*q)} ÷ (${b})`,q,-q,q+1,b]}]],
+['الأعداد الناطقة','#0b7285','العدد الناطق حاصل قسمة a/b مع b غير معدوم. نقارن كسرين بعد توحيد المقامين.',[
+()=>{let a=R(1,9),d=R(2,9),c=a+R(1,4);return['أيهما أكبر؟',`−${a}/${d} ، −${c}/${d}`,`-${a}/${d}`,`-${c}/${d}`,'متساويان','لا يمكن']},
+()=>{let a=R(2,9),b=a+R(1,5);return['ما مقلوب العدد؟',F(-a,b),F(-b,a),F(b,a),F(a,b),F(-a,b)]}]],
+['قوى العدد 10','#2b8a3e','10ᵐ×10ⁿ=10ᵐ⁺ⁿ ، 10ᵐ÷10ⁿ=10ᵐ⁻ⁿ ، (10ᵐ)ⁿ=10ᵐˣⁿ',[
+()=>{let m=R(2,7),n=-R(1,6);return['بسّط',`10${S(m)} × 10${S(n)}`,'10'+S(m+n),'10'+S(m-n),'10'+S(m*n),'100'+S(m+n)]},
+()=>{let a=R(11,99),n=R(3,7);return['الكتابة العلمية',`${a} × 10${S(n)}`,`${a/10}×10${S(n+1)}`,`${a/10}×10${S(n-1)}`,`${a}×10${S(n+1)}`,`${a/100}×10${S(n+1)}`]}]],
+['قوى عدد نسبي','#1864ab','aᵐ×aⁿ=aᵐ⁺ⁿ ، aᵐ÷aⁿ=aᵐ⁻ⁿ ، (aᵐ)ⁿ=aᵐˣⁿ ، a⁻ⁿ=1/aⁿ',[
+()=>{let a=R(2,9),m=R(2,6),n=R(2,6);return['بسّط',`${a}${S(m)} × ${a}${S(n)}`,a+S(m+n),a+S(m*n),a*a+S(m+n),a+S(m+n+1)]},
+()=>{let a=R(2,5),n=R(2,3);return['احسب',`${a}${S(-n)}`,F(1,a**n),-(a**n),F(1,a*n),-a*n]}]],
+['الحساب الحرفي','#862e9c','النشر: a(b+c)=ab+ac ، (a+b)(c+d)=ac+ad+bc+bd . قوس مسبوق بـ − تتغير إشارات حدوده.',[
+()=>{let a=R(2,9),b=R(2,9);return['انشر',`${a}(x + ${b})`,`${a}x+${a*b}`,`${a}x+${b}`,`x+${a*b}`,`${a*b}x`]},
+()=>{let a=R(2,6),b=a+R(1,5);return['انشر وبسّط',`(x + ${a})(x + ${b})`,`x²+${a+b}x+${a*b}`,`x²+${a*b}x+${a+b}`,`x²+${a*b}`,`2x+${a+b}`]}]],
+['المعادلات والمتباينات','#c92a2a','ننقل المجاهيل إلى طرف. عند ضرب أو قسمة متباينة على عدد سالب ينعكس اتجاهها.',[
+()=>{let s=pick([-1,1])*R(2,9),a=R(2,7),b=R(-9,9);return['حل المعادلة',`${a}x ${P(b)} = ${a*s+b}`,s,-s,s+1,a*s]},
+()=>{let a=R(2,6),k=R(2,8);return['حل المتباينة',`−${a}x < ${a*k}`,`x > -${k}`,`x < -${k}`,`x > ${k}`,`x < ${k}`]}]],
+['التناسبية','#5c940d','السرعة v=d/t . تخفيض p% : نضرب في (1−p/100). الزيادة: نضرب في (1+p/100).',[
+()=>{let v=R(4,12)*10,t=R(2,6);return[`سيارة تقطع ${v*t} km في ${t} h . سرعتها km/h؟`,'v = d / t',v,v+10,v-10,v*t]},
+()=>{let a=R(2,20)*100,p=pick([10,20,30,40]);return[`سلعة ثمنها ${a} DA خُفّضت بـ ${p}%`,'الثمن الجديد',a*(100-p)/100,a*p/100,a-p,a*(100+p)/100]}]],
+['الإحصاء','#087f5b','المتوسط المتوازن = مجموع (القيمة × التكرار) ÷ مجموع التكرارات. مركز الفئة نصف مجموع حدّيها.',[
+()=>{let a=R(0,8)*5,b=a+pick([10,20]);return['مركز الفئة',`${a} ≤ x < ${b}`,(a+b)/2,b-a,a+b,(a+b)/2+5]},
+()=>{let a=R(5,10),b=a+4;return[`العلامة ${a} تكررت 3 مرات، و ${b} مرة واحدة`,'المتوسط المتوازن',a+1,a+2,a+3,a]}]],
+['المثلثات','#a61e4d','القطعة الواصلة بين منتصفي ضلعين توازي الثالث وتساوي نصفه. المتوسطات تتلاقى في مركز الثقل.',[
+()=>{let a=R(3,20)*2;return[`E و G منتصفا [AB] و [AC] و BC=${a}`,'EG = ?',a/2,a,a*2,a/2+1]},
+()=>{let a=R(3,8),b=R(3,8);return[`أي طول يصلح ضلعاً ثالثاً مع ${a} و ${b}؟`,'المتباينة المثلثية',a+b-1,a+b,a+b+2,a+b+5]}]],
+['المثلث القائم والدائرة','#364fc7','فيتاغورس: BC²=AB²+AC² . المتوسط المتعلق بالوتر نصفه. cos = المجاور ÷ الوتر.',[
+()=>{let[a,b,c]=pick(T);return[`ABC قائم في A ، AB=${a} ، AC=${b}`,'BC = ?',c,a+b,c+1,c-2]},
+()=>{let[a,b,c]=pick(T);return[`ABC قائم في A ، AB=${a} ، AC=${b} ، BC=${c}`,'cos B = ?',F(a,c),F(b,c),F(a,b),F(c,a)]}]],
+['المستقيم والدائرة','#9c36b5','OH بُعد المركز عن المستقيم: أكبر من r خارج الدائرة، يساوي r مماس، أصغر من r قاطع.',[
+()=>{let r=R(3,9),h=pick([r-2,r,r+2]);return[`r = ${r} و OH = ${h} . المستقيم:`,'',h<r?'قاطع':h>r?'خارجي':'مماس',h<r?'خارجي':'قاطع',h==r?'خارجي':'مماس','قطر']}]],
+['الانسحاب','#e67700','الانسحاب يحافظ على الأطوال والزوايا والمساحات والاستقامية. صورة مستقيم مستقيم يوازيه.',[
+()=>{let a=R(3,15);return[`[A'B'] صورة [AB] بانسحاب و AB=${a}`,"A'B' = ?",a,a*2,a+2,F(a,2)]},
+()=>['صورة دائرة نصف قطرها r بانسحاب هي دائرة نصف قطرها','','r','2r','r/2','r+1']]],
+['الهرم ومخروط الدوران','#c2255c','الحجم = مساحة القاعدة × الارتفاع ÷ 3 . للمخروط: V = πr²h/3',[
+()=>{let a=R(2,6),b=R(2,6),h=R(1,4)*3;return[`هرم قاعدته مستطيل ${a}×${b} وارتفاعه ${h}`,'V = ?',a*b*h/3,a*b*h,a*b*h/2,a*b+h]},
+()=>{let r=R(2,6),h=R(1,4)*3;return[`مخروط r=${r} و h=${h}`,'V = ?',r*r*h/3+'π',r*r*h+'π',r*h/3+'π',2*r*h+'π']}]]];
+
+let s={room:0,wp:1,sh:0,fz:1,hn:1,pts:0};
+try{s={...s,...JSON.parse(localStorage.mathHouse)}}catch(e){}
+const save=()=>{try{localStorage.mathHouse=JSON.stringify(s)}catch(e){}};
+let mode='menu',hp=5,sh=0,done=0,tries=0,streak=0,mon=[],shots=[],fx=[],hx=0,hz=4,frozen=0,cool=0,keys={},msg='',msgT=0,last=0;
+
+function hud(){
+ $('h1').textContent=`الغرفة ${s.room+1}/${ROOMS.length}  ⭐ ${s.pts}`;
+ $('h2').textContent=`${'❤️'.repeat(Math.max(hp,0))}${'🛡️'.repeat(sh)} 🔫${s.wp}`;
+ $('fz').textContent=`❄️ تجميد (${s.fz})`;$('hn').textContent=`💡 حذف خطأ (${s.hn})`;
+ $('fz').disabled=mode!='play'||!s.fz;$('hn').disabled=mode!='play'||!s.hn||mon.length<3;
+}
+function show(html,btns){
+ const o=$('ov');o.hidden=false;o.innerHTML=html;
+ btns.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;o.append(b)});
+ hud();
+}
+function lesson(){
+ const r=ROOMS[s.room];mode='lesson';hp=5;sh=s.sh;done=tries=streak=0;
+ document.documentElement.style.setProperty('--c',r[1]);
+ paint(r[1]);hx=0;hz=4;clear();
+ $('qt').textContent=r[0];$('ex').textContent='';
+ show(`<h2>🚪 ${r[0]}</h2><p><bdi>${r[2]}</bdi></p><p>أجب عن 5 تمارين: أطلق على الوحش الذي يحمل الجواب الصحيح.</p>`,[['ابدأ القتال',()=>{$('ov').hidden=true;mode='play';ask();hud()}]]);
+}
+function ask(){
+ const[t,e,c,...w]=pick(ROOMS[s.room][3])();
+ const a=[...new Set([c,...w].map(String))];
+ for(let k=1;a.length<4&&!isNaN(c);k++)if(!a.includes(String(+c+k)))a.push(String(+c+k));
+ $('qt').textContent=t;$('ex').textContent=e;
+ clear();const cols=[-2.7,-.9,.9,2.7].sort(()=>Math.random()-.5);
+ mon=a.slice(0,4).map((v,i)=>monster(v,v===String(c),cols[i],i));
+frozen=0;
+}
+function say(t){msg=t;msgT=1.3}
+function hurt(){
+ streak=0;sh?sh--:hp--;
+ if(hp<=0){mode='over';show('<h2>سقطت في المعركة</h2><p>راجع ملخص الدرس ثم أعد المحاولة. أسلحتك محفوظة.</p>',[['أعد الغرفة',lesson]])}
+ hud();
+}
+function hit(m){
+ tries++;
+ burst(m);
+ if(m.ok){
+  done++;streak++;s.pts+=10*s.wp;say('أحسنت!');
+  if(streak%3==0){s.wp++;say('🔥 تطوّر سلاحك!')}
+  save();
+  if(done>=5){mode='door';clear();say('انفتح الباب!')}else ask();
+ }else{drop(m);say('جواب خاطئ');hurt()}
+ hud();
+}
+function reward(){
+ mode='reward';
+ const acc=Math.round(500/tries);let left=acc>=80?2:1;
+ const last_=s.room==ROOMS.length-1;
+ const go=f=>()=>{f();if(--left>0)return pickUp();next()};
+ const next=()=>{if(last_){s.room=0;save();mode='win';show(`<h2>🏆 أنهيت كل الغرف!</h2><p>نقاطك: ${s.pts}</p>`,[['العب من جديد بأسلحتك',lesson]])}else{s.room++;save();lesson()}};
+ const pickUp=()=>show(`<h2>دقتك ${acc}%</h2><p>اختر ${left==2?'ترقيتين':'ترقية'}</p>`,[
+  ['🔫 سلاح أسرع',go(()=>s.wp++)],
+  ['🛡️ درع',go(()=>s.sh=Math.min(s.sh+1,4))],
+  ['❄️💡 قدرات',go(()=>{s.fz++;s.hn++})]]);
+ pickUp();
+}
+// ===== المشهد ثلاثي الأبعاد =====
+const ren=new THREE.WebGLRenderer({canvas:$('cv'),antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(400,500,false);ren.shadowMap.enabled=true;
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(60,.8,.1,80);
+sc.add(new THREE.HemisphereLight(0xffffff,0x443366,.8));
+const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(4,10,6);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:12,bottom:-12});sc.add(sun);
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function add(g,c,x,y,z,par=sc){const m=new THREE.Mesh(g,typeof c=='object'?c:mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;par.add(m);return m}
+const Box=(a,b,c)=>new THREE.BoxGeometry(a,b,c),Ball=r=>new THREE.SphereGeometry(r,20,14),Cone=(r,h,n=16)=>new THREE.ConeGeometry(r,h,n);
+// الغرفة
+const wall=mat('#fff'),floorA=mat('#fff'),floorB=mat('#fff');
+for(let i=0;i<10;i++)for(let j=0;j<16;j++)add(Box(1,.2,1),(i+j)%2?floorA:floorB,i-4.5,-.1,j-8.5).castShadow=false;
+for(const k of[-1,1]){add(Box(.3,4,16),wall,k*5.15,2,-1);add(Box(3.8,4,.3),wall,k*3.1,2,-9)}
+add(Box(2.4,1,.3),wall,0,3.5,-9);
+const hinge=new THREE.Group();hinge.position.set(-1.2,0,-9);sc.add(hinge);
+add(Box(2.4,3,.15),'#7a4a24',1.2,1.5,0,hinge);add(Ball(.12),'#ffd60a',2,1.5,.15,hinge);
+add(Box(3,4,.2),new THREE.MeshBasicMaterial({color:'#fff3bf'}),0,2,-10);
+// أثاث ملوّن يتغير شكله من غرفة لأخرى
+const deco=new THREE.Group();sc.add(deco);
+function paint(c){
+ const k=new THREE.Color(c);sc.background=k.clone().multiplyScalar(.35);
+ wall.color=k;floorA.color=k.clone().lerp(new THREE.Color('#fff'),.65);floorB.color=k.clone().lerp(new THREE.Color('#fff'),.35);
+ deco.clear();
+ const shapes=[()=>Box(.7,.7,.7),()=>Ball(.45),()=>Cone(.5,1,4),()=>Cone(.45,1),()=>new THREE.TorusGeometry(.4,.15,10,24),()=>new THREE.CylinderGeometry(.35,.35,1,16)];
+ for(let i=0;i<8;i++){
+  const side=i%2?1:-1,z=-7.5+(i>>1)*3;
+  add(Box(.7,1,.7),'#fff',side*4.5,.5,z,deco);
+  add(shapes[(s.room+(i>>1))%6](),`hsl(${(s.room*47+i*45)%360},90%,58%)`,side*4.5,1.55,z,deco);
+  add(Box(.1,1.2,1.4),`hsl(${(s.room*47+i*60+180)%360},80%,60%)`,side*4.98,2.7,z+1.5,deco);
+ }
+}
+// الشخصية
+const hero=new THREE.Group();sc.add(hero);
+const legs=[-.2,.2].map(a=>add(Box(.25,.6,.25),'#1c2b6b',a,.3,0,hero));
+add(Box(.75,.8,.45),'#4263eb',0,1,0,hero);add(Ball(.35),'#ffd8a8',0,1.72,0,hero);
+add(Cone(.42,.55),'#e03131',0,2.2,0,hero);
+for(const a of[-.5,.5])add(Box(.2,.65,.2),'#ffd8a8',a,1.05,0,hero);
+const gun=add(Box(.2,.22,.9),mat('#fff'),.55,.9,-.35,hero);
+const aura=add(Ball(1.2),new THREE.MeshBasicMaterial({color:'#74c0fc',transparent:true,opacity:.25}),0,1.1,0,hero);aura.castShadow=false;
+// الوحوش
+function label(t){
+ const c=document.createElement('canvas');c.width=256;c.height=80;const g=c.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,256,80);g.strokeStyle='#241047';g.lineWidth=8;g.strokeRect(0,0,256,80);
+ g.fillStyle='#241047';g.font='800 46px Tajawal,sans-serif';g.textAlign='center';g.textBaseline='middle';
+ g.direction=/[ء-ي]/.test(t)?'rtl':'ltr';g.fillText(t,128,44,236);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));
+ sp.scale.set(1.7,.53,1);return sp;
+}
+function monster(v,ok,x,i){
+ const g=new THREE.Group(),body=mat(['#ffd43b','#51cf66','#ff6b6b','#22b8cf'][i%4]);
+ add(Ball(.65),body,0,.75,0,g);
+ for(const k of[-1,1]){add(Cone(.16,.5),'#fff',k*.35,1.4,0,g).rotation.z=-k*.4;add(Ball(.17),'#fff',k*.23,.95,.55,g);add(Ball(.08),'#000',k*.23,.95,.7,g);add(Box(.3,.2,.45),body,k*.35,.12,.15,g)}
+ add(Box(.5,.12,.1),'#300',0,.55,.63,g);
+ const sp=label(v);sp.position.y=2.05;g.add(sp);
+ g.position.set(x,0,-6);sc.add(g);
+ return{ok,x,z:-6,p:R(0,9),g,body,col:body.color.getHex(),sp};
+}
+function free(m){sc.remove(m.g);m.sp.material.map.dispose();m.sp.material.dispose()}
+function drop(m){free(m);mon=mon.filter(n=>n!==m)}
+function clear(){mon.forEach(free);mon=[];shots.forEach(b=>sc.remove(b.m));shots=[]}
+function burst(m){for(let i=0;i<24;i++)fx.push({m:add(Box(.18,.18,.18),`hsl(${R(0,360)},95%,60%)`,m.x,.9,m.z),v:new THREE.Vector3(R(-30,30)/10,R(10,60)/10,R(-30,30)/10),t:.8})}
+// التحكم والإطلاق
+const ray=new THREE.Raycaster(),floor=new THREE.Plane(new THREE.Vector3(0,1,0),-.9);
+function shoot(tx,tz){
+ if(mode!='play'||cool>0)return;
+ const dx=tx-(hx+.55),dz=Math.min(tz-(hz-.8),-.5),l=Math.hypot(dx,dz),v=11+2*s.wp;
+ const m=add(Ball(Math.min(.12+s.wp*.03,.35)),new THREE.MeshBasicMaterial({color:`hsl(${s.wp*55%360},100%,60%)`}),hx+.55,.9,hz-.8);
+ shots.push({m,dx:dx/l*v,dz:dz/l*v});cool=Math.max(.15,.55-.05*s.wp);
+}
+$('cv').onpointerdown=e=>{
+ const b=$('cv').getBoundingClientRect();
+ ray.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},cam);
+ const m=mon.find(m=>ray.intersectObject(m.g,true).length),p=new THREE.Vector3();
+ if(m)shoot(m.x,m.z);else if(ray.ray.intersectPlane(floor,p))shoot(p.x,p.z);
+};
+onkeydown=e=>{keys[e.key]=1;if(e.key==' '&&mode=='play'){e.preventDefault();shoot(hx,-9)}};
+onkeyup=e=>keys[e.key]=0;
+for(const[id,k]of[['lt','ArrowLeft'],['rt','ArrowRight']]){const b=$(id);b.onpointerdown=()=>keys[k]=1;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=0}
+$('fz').onclick=()=>{s.fz--;frozen=6;save();hud()};
+$('hn').onclick=()=>{s.hn--;drop(mon.find(m=>!m.ok));save();hud()};
+
+function loop(t){
+ const d=Math.min((t-last)/1000,.05);last=t;cool-=d;frozen-=d;msgT-=d;
+ let walk=false;
+ if(mode=='play'){
+  if(keys.ArrowLeft){hx=Math.max(-3,hx-5*d);walk=true}
+  if(keys.ArrowRight){hx=Math.min(3,hx+5*d);walk=true}
+  for(const m of mon){
+   if(frozen<=0){m.z+=(.2+s.room*.012)*d;m.p+=d*4}
+   m.g.position.set(m.x,Math.abs(Math.sin(m.p))*.25,m.z);m.body.color.setHex(frozen>0?0xa5d8ff:m.col);
+  }
+  if(mon.some(m=>m.z>2)){say('وصلت الوحوش!');mon.forEach(m=>m.z=-6);hurt()}
+  for(const b of [...shots]){
+   b.m.position.x+=b.dx*d;b.m.position.z+=b.dz*d;const p=b.m.position;
+   const m=mon.find(m=>Math.hypot(m.x-p.x,m.z-p.z)<.8);
+   if(m){shots.forEach(b=>sc.remove(b.m));shots=[];hit(m);break}
+   if(p.z<-9||Math.abs(p.x)>5){sc.remove(b.m);shots=shots.filter(n=>n!==b)}
+  }
+ }
+ if(mode=='door'){
+  walk=true;hx-=hx*d*3;if(hinge.rotation.y<1.6)hinge.rotation.y+=2*d;else hz-=5*d;
+  if(hz<-9.3)reward();
+ }else if(mode=='lesson'||mode=='play')hinge.rotation.y=0;
+ hero.position.set(hx,0,hz);legs.forEach((l,i)=>l.rotation.x=walk?Math.sin(t/80+i*Math.PI)*.7:0);
+ aura.visible=sh>0;gun.material.color.setHSL(s.wp*55%360/360,1,.6);
+ fx=fx.filter(p=>{p.t-=d;p.v.y-=12*d;p.m.position.addScaledVector(p.v,d);if(p.t>0)return true;sc.remove(p.m)});
+ const cz=Math.min(hz,4);
+ cam.position.set(hx*.3,6,cz+5.5);cam.lookAt(hx*.2,.5,cz-5.5);
+ $('msg').textContent=msgT>0?msg:'';
+ ren.render(sc,cam);requestAnimationFrame(loop);
+}
+paint(ROOMS[s.room][1]);
+show('<h2>🏠 Dagun</h2><p>14 غرفة، لكل درس غرفة. اضغط على الوحش لإطلاق النار، وتحرك بزرّي ◀ ▶ أو بالأسهم.</p>',[['ادخل البيت',lesson]]);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
